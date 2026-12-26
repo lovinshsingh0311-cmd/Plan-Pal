@@ -1,0 +1,13 @@
+import { describe,it,expect } from 'vitest';
+import { applyPatch, validateEvent, validateSections, type Plan, todayDate } from '@/lib/planner';
+const input={type:'Birthday party' as const,date:'2099-06-20',city:'Mumbai',guests:50,budget:50000,vibe:'Fun',requirements:''};
+describe('PlanPal rules',()=>{
+ it('rejects even a one-rupee budget overrun',()=>{expect(()=>validateSections(input,{budget:{items:[{category:'Venue',amount:20000,note:''},{category:'Food',amount:20000,note:''},{category:'Decor',amount:5000,note:''},{category:'Entertainment',amount:4000,note:''},{category:'Misc',amount:1001,note:''}],note:''}})).toThrow('exceeded');});
+ it('rejects past event dates',()=>{expect(()=>validateEvent({...input,date:'2020-01-01'})).toThrow('future');});
+ it('rejects budget allocations exceeding the total budget',()=>{expect(()=>validateSections(input,{budget:{items:[{category:'Venue',amount:20000,note:''},{category:'Food',amount:20000,note:''},{category:'Decor',amount:15000,note:''},{category:'Entertainment',amount:5000,note:''},{category:'Misc',amount:5000,note:''}],note:''}})).toThrow('exceeded');});
+ it('rejects deadlines after the event',()=>{expect(()=>validateSections(input,{checklist:[{id:'1',task:'Book venue',deadline:'2099-06-21',done:false}]})).toThrow('planning window');});
+ it('rejects deadlines before today',()=>{expect(()=>validateSections(input,{checklist:[{id:'1',task:'Book venue',deadline:'2020-01-01',done:false}]})).toThrow('planning window');});
+ it('accepts deadlines counted back from event date',()=>{expect(()=>validateSections(input,{checklist:[{id:'1',task:'Book venue',deadline:todayDate(),done:false}]})).not.toThrow();});
+ it('changes only affected sections for a twenty percent budget cut',()=>{const plan:Plan={id:'test',input,sections:{invitations:{whatsapp:'Come celebrate',emailSubject:'Join us',email:'Hello'},review:{summary:'Ready',risks:[],recommendations:[]}},reasons:[],complete:true};const next=applyPatch(plan,{input:{budget:40000},sections:{review:{summary:'Budget cut by 20%',risks:['Tighter budget'],recommendations:[]}},explanation:'Budget cut'});expect(next.input.budget).toBe(40000);expect(next.sections.invitations).toBe(plan.sections.invitations);expect(next.sections.review?.summary).toBe('Budget cut by 20%');});
+ it('preserves completed checklist items on refinements',()=>{const plan:Plan={id:'test',input,sections:{checklist:[{id:'venue',task:'Book venue',deadline:'2099-06-01',done:true}]},reasons:[],complete:true};const next=applyPatch(plan,{input:{},sections:{checklist:[{id:'venue',task:'Book smaller venue',deadline:'2099-06-01',done:false}]},explanation:'Adjust venue'});expect(next.sections.checklist?.[0]?.done).toBe(true);});
+});
